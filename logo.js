@@ -9,7 +9,7 @@ function getFarmaxLogoSVG(width = 200, showText = true) {
     const viewBoxHeight = 100;
     
     // Цвета бренда
-    const blue = "#0d6efd";  // Медицинский синий
+    const blue = "#3661ab";  // Медицинский синий
     const green = "#198754"; // Био-зеленый
     const dark = "#2c3e50";  // Строгий темный для текста
 
