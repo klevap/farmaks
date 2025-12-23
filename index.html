@@ -32,7 +32,7 @@
             position: relative;
         }
 
-        /* ОПТИМИЗАЦИЯ ФОНА: Вместо background-attachment: fixed используем отдельный слой */
+        /* ОПТИМИЗАЦИЯ ФОНА */
         body::before {
             content: "";
             position: fixed;
@@ -44,7 +44,6 @@
             background-image: url('bg-desktop.png');
             background-size: cover;
             background-position: center;
-            /* Это предотвращает перерисовку фона при скролле */
             will-change: transform; 
         }
 
@@ -54,8 +53,9 @@
 
         .main-container {
             background-color: var(--glass-bg);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
+            /* УМЕНЬШЕНО РАЗМЫТИЕ В 2 РАЗА (было 8px) */
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
             border: 1px solid var(--glass-border);
             box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.1);
             margin-top: 30px;
@@ -63,9 +63,24 @@
             max-width: 1000px;
             margin-left: auto;
             margin-right: auto;
-            /* Включаем GPU ускорение для контейнера */
             transform: translateZ(0);
+            transition: background-color 0.3s ease;
         }
+
+        /* --- ОПТИМИЗАЦИЯ ДЛЯ РЕЖИМА РЕДАКТИРОВАНИЯ --- */
+        .main-container.performance-mode {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            background-color: rgba(255, 255, 255, 0.95) !important;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .main-container.performance-mode .task-card {
+            background: #ffffff !important;
+            backdrop-filter: none !important;
+            border: 1px solid #dee2e6;
+        }
+        /* ----------------------------------------------- */
 
         @media (max-width: 576px) {
             .main-container { margin-top: 10px; padding: 15px; width: 96%; }
@@ -81,7 +96,6 @@
             background: var(--glass-card);
             margin-bottom: 15px;
             transition: background 0.2s;
-            /* ОПТИМИЗАЦИЯ: Изолируем перерисовку карточки */
             contain: layout paint;
         }
         
@@ -124,14 +138,51 @@
             margin: 10px 15px;
         }
 
+        /* СТИЛИ ДЛЯ ОТВЕТОВ */
         .answer-badge {
             display: inline-block;
             background-color: #2c3e50;
             color: #fff;
-            padding: 3px 8px;
+            padding: 4px 10px;
             margin: 2px;
-            font-size: 0.85rem;
+            font-size: 0.9rem;
             font-weight: 600;
+            border-radius: 4px !important;
+            transition: all 0.3s ease;
+        }
+
+        /* Скрытый ответ (спойлер) */
+        .answer-badge.spoiler {
+            color: transparent;
+            background-color: #2c3e50;
+            cursor: pointer;
+            user-select: none;
+            position: relative;
+            min-width: 60px;
+            text-align: center;
+        }
+        
+        /* Эффект "замазанного" текста для красоты, но текст прозрачный */
+        .answer-badge.spoiler::after {
+            content: "СКРЫТО";
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            color: rgba(255,255,255,0.3);
+            font-size: 0.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            letter-spacing: 1px;
+        }
+
+        /* Открытый ответ */
+        .answer-badge.revealed {
+            background-color: #198754; /* Зеленый при открытии */
+            color: #fff;
+            cursor: default;
         }
 
         .form-control {
@@ -154,7 +205,7 @@
 
         @media print {
             body { background: white !important; padding: 0; color: black; }
-            body::before { display: none; } /* Скрываем фон при печати */
+            body::before { display: none; } 
             .no-print, .main-container, header, .controls, .modal-backdrop { display: none !important; }
             .print-area { display: block !important; padding: 20px; }
             .print-page { page-break-after: always; }

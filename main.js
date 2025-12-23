@@ -28,8 +28,6 @@ document.addEventListener('DOMContentLoaded', () => {
 // --- Логика загрузки и режимов ---
 
 function initAutoLoad() {
-    // Проверяем протокол. Если http/https (GitHub Pages), грузим JSON.
-    // Если file://, оставляем пустым или грузим дефолт (здесь оставляем пустым, чтобы пользователь загрузил сам, если хочет)
     if (window.location.protocol.startsWith('http')) {
         fetch('./farmax_contest_v2.json')
             .then(response => {
@@ -45,7 +43,6 @@ function initAutoLoad() {
                 document.getElementById('listContainer').innerHTML = '<div class="text-center text-danger py-4 border bg-light">Не удалось загрузить базу вопросов автоматически.</div>';
             });
     } else {
-        // Локальный запуск
         document.getElementById('listContainer').innerHTML = '<div class="text-center text-muted py-4 border" style="background: var(--glass-card);"><small class="fw-bold">РЕЖИМ ЛОКАЛЬНОГО ФАЙЛА. ЗАГРУЗИТЕ БАЗУ ВРУЧНУЮ.</small></div>';
         updateCount();
     }
@@ -55,7 +52,21 @@ function toggleMode() {
     const switchEl = document.getElementById('modeSwitch');
     isEditMode = switchEl.checked;
     
-    // Показываем/скрываем элементы управления, доступные только в Edit Mode
+    // --- ОПТИМИЗАЦИЯ ПРОИЗВОДИТЕЛЬНОСТИ ---
+    // Находим главный контейнер
+    const container = document.querySelector('.main-container');
+    
+    if (isEditMode) {
+        // Если включен режим редактирования, добавляем класс,
+        // который убирает backdrop-filter (блюр) и делает фон плотным.
+        container.classList.add('performance-mode');
+    } else {
+        // В режиме просмотра возвращаем "стеклянный" эффект
+        container.classList.remove('performance-mode');
+    }
+    // ---------------------------------------
+
+    // Показываем/скрываем элементы управления
     const editElements = document.querySelectorAll('.edit-only');
     editElements.forEach(el => {
         if (isEditMode) {
@@ -105,7 +116,6 @@ function addNewTopic() {
     database.push(newTopic);
     renderList();
     
-    // Очистка формы
     document.getElementById('inputTitle').value = '';
     document.getElementById('inputStart').value = '';
     document.getElementById('answersContainer').innerHTML = `
@@ -165,6 +175,26 @@ function deleteTopic(topicId) {
     }
 }
 
+// --- Логика скрытия/показа ответов (View Mode) ---
+
+function toggleAnswer(element) {
+    // Если уже открыт, ничего не делаем (или можно скрывать сразу, но по ТЗ - таймер)
+    if (element.classList.contains('revealed')) return;
+
+    // Открываем
+    element.classList.remove('spoiler');
+    element.classList.add('revealed');
+
+    // Таймер на 10 секунд
+    setTimeout(() => {
+        // Проверяем, существует ли еще элемент (вдруг переключили режим)
+        if (element && element.classList.contains('revealed')) {
+            element.classList.remove('revealed');
+            element.classList.add('spoiler');
+        }
+    }, 10000);
+}
+
 // --- Рендеринг списка ---
 
 function renderList() {
@@ -185,26 +215,39 @@ function renderList() {
         let variationsHtml = '';
         
         topic.variations.forEach((v, idx) => {
-            const answersBadges = v.answers.map(a => `<span class="answer-badge">${a}</span>`).join('');
+            // Формирование ответов
+            const answersBadges = v.answers.map(a => {
+                if (isEditMode) {
+                    // Режим редактирования: просто текст
+                    return `<span class="answer-badge">${a}</span>`;
+                } else {
+                    // Режим просмотра: скрытый текст (спойлер) с кликом
+                    return `<span class="answer-badge spoiler" onclick="toggleAnswer(this)">${a}</span>`;
+                }
+            }).join('');
             
-            // Кнопка удаления вариации (только в режиме редактирования)
             const deleteBtn = isEditMode 
                 ? `<div class="text-end mb-2"><button class="btn btn-sm text-danger p-0" onclick="deleteVariation(${topic.id}, ${idx})"><i class="bi bi-x-lg"></i></button></div>` 
                 : '';
 
+            // Условный вывод заголовка "Ответы:"
+            const answersLabel = isEditMode 
+                ? `<div class="text-muted small mt-2">Ответы: ${answersBadges}</div>`
+                : `<div class="mt-2">${answersBadges}</div>`;
+
             variationsHtml += `
                 <div class="variation-item">
                     ${deleteBtn}
-                    <div style="white-space: pre-line; font-size: 0.95rem; margin-bottom: 8px;">${v.start}</div>
-                    <div class="text-muted small">Ответы: ${answersBadges}</div>
+                    <div style="white-space: pre-line; font-size: 1.1rem; font-weight: 500; margin-bottom: 8px;">${v.start}</div>
+                    ${answersLabel}
                 </div>
             `;
         });
 
-        // Контейнер для вариаций: Grid (Просмотр) или List (Редактирование)
+        // Контейнер для вариаций
         const variationsContainerClass = isEditMode ? 'variations-list' : 'variations-grid';
 
-        // Кнопки управления темой (только в режиме редактирования)
+        // Кнопки управления темой
         const topicControls = isEditMode 
             ? `<div>
                 <button class="btn btn-sm btn-success me-2" onclick="openAddVariationModal(${topic.id})"><i class="bi bi-plus-lg"></i> Вариация</button>
@@ -280,15 +323,11 @@ function printTasks() {
 
     const logoSvg = window.getFarmaxLogoSVG ? window.getFarmaxLogoSVG(300) : '';
 
-    // 1. Перемешиваем ТЕМЫ
     const shuffledTopics = [...database].sort(() => 0.5 - Math.random());
-    
-    // 2. Делим на команды
     const mid = Math.ceil(shuffledTopics.length / 2);
     const team1Topics = shuffledTopics.slice(0, mid);
     const team2Topics = shuffledTopics.slice(mid);
 
-    // Фиксируем случайный выбор вариаций
     const team1Data = team1Topics.map(t => ({
         title: t.title,
         variation: t.variations[Math.floor(Math.random() * t.variations.length)]
