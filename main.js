@@ -323,20 +323,35 @@ function printTasks() {
 
     const logoSvg = window.getFarmaxLogoSVG ? window.getFarmaxLogoSVG(300) : '';
 
-    const shuffledTopics = [...database].sort(() => 0.5 - Math.random());
-    const mid = Math.ceil(shuffledTopics.length / 2);
-    const team1Topics = shuffledTopics.slice(0, mid);
-    const team2Topics = shuffledTopics.slice(mid);
+    // Формируем данные для печати
+    // Проходим по всем темам по порядку (как в базе)
+    const printData = database.map(topic => {
+        const vars = topic.variations;
+        
+        // Выбираем случайную вариацию для Команды 1
+        const idx1 = Math.floor(Math.random() * vars.length);
+        const var1 = vars[idx1];
 
-    const team1Data = team1Topics.map(t => ({
-        title: t.title,
-        variation: t.variations[Math.floor(Math.random() * t.variations.length)]
-    }));
-    
-    const team2Data = team2Topics.map(t => ({
-        title: t.title,
-        variation: t.variations[Math.floor(Math.random() * t.variations.length)]
-    }));
+        // Выбираем случайную вариацию для Команды 2
+        let idx2 = Math.floor(Math.random() * vars.length);
+        
+        // Если вариаций больше одной, стараемся выбрать другую для второй команды
+        if (vars.length > 1) {
+            // Простая защита от бесконечного цикла, хотя при length > 1 он невозможен
+            let attempts = 0;
+            while (idx2 === idx1 && attempts < 10) {
+                idx2 = Math.floor(Math.random() * vars.length);
+                attempts++;
+            }
+        }
+        const var2 = vars[idx2];
+
+        return {
+            title: topic.title,
+            t1: var1,
+            t2: var2
+        };
+    });
 
     let finalHtml = '';
 
@@ -347,27 +362,27 @@ function printTasks() {
         </div>
     `;
 
-    // Лист 1
+    // --- Лист Команды 1 ---
     finalHtml += `<div class="print-page">${pageHeader('КОМАНДЫ №1')}`;
-    team1Data.forEach((item, i) => {
+    printData.forEach((item, i) => {
         finalHtml += `<div class="team-task-item">
             <div class="team-task-title">Задание ${i+1}: ${item.title}</div>
-            <div class="team-task-text">${item.variation.start.replace(/\n/g, '<br>')}...</div>
+            <div class="team-task-text">${item.t1.start.replace(/\n/g, '<br>')}...</div>
         </div>`;
     });
     finalHtml += `</div>`;
 
-    // Лист 2
+    // --- Лист Команды 2 ---
     finalHtml += `<div class="print-page">${pageHeader('КОМАНДЫ №2')}`;
-    team2Data.forEach((item, i) => {
+    printData.forEach((item, i) => {
         finalHtml += `<div class="team-task-item">
             <div class="team-task-title">Задание ${i+1}: ${item.title}</div>
-            <div class="team-task-text">${item.variation.start.replace(/\n/g, '<br>')}...</div>
+            <div class="team-task-text">${item.t2.start.replace(/\n/g, '<br>')}...</div>
         </div>`;
     });
     finalHtml += `</div>`;
 
-    // Лист Ведущего
+    // --- Лист Ведущего (Сравнение) ---
     finalHtml += `<div class="print-page">
         <div class="team-header">
             <div class="mb-2">${window.getFarmaxLogoSVG ? window.getFarmaxLogoSVG(200) : ''}</div>
@@ -375,23 +390,25 @@ function printTasks() {
         </div>
         <div class="host-block">`;
     
-    finalHtml += `<h5 class="mb-3 border-bottom">Блок Команды 1</h5>`;
-    team1Data.forEach((item, i) => {
-        let answersLi = item.variation.answers.map(a => `<li>${a}</li>`).join('');
-        finalHtml += `<div class="host-item">
-            <div class="host-title">№${i+1} ${item.title}</div>
-            <div class="host-question">${item.variation.start.replace(/\n/g, ' / ')}</div>
-            <ul class="host-answers-list">${answersLi}</ul>
-        </div>`;
-    });
+    printData.forEach((item, i) => {
+        const answers1 = item.t1.answers.map(a => `<li>${a}</li>`).join('');
+        const answers2 = item.t2.answers.map(a => `<li>${a}</li>`).join('');
 
-    finalHtml += `<h5 class="mt-4 mb-3 border-bottom">Блок Команды 2</h5>`;
-    team2Data.forEach((item, i) => {
-        let answersLi = item.variation.answers.map(a => `<li>${a}</li>`).join('');
-        finalHtml += `<div class="host-item">
-            <div class="host-title">№${i+1} ${item.title}</div>
-            <div class="host-question">${item.variation.start.replace(/\n/g, ' / ')}</div>
-            <ul class="host-answers-list">${answersLi}</ul>
+        finalHtml += `
+        <div style="page-break-inside: avoid;">
+            <div class="host-topic-header">№${i+1} ${item.title}</div>
+            <div class="host-row">
+                <div class="host-col">
+                    <div class="host-team-label">Команда 1</div>
+                    <div class="host-question">${item.t1.start.replace(/\n/g, ' / ')}</div>
+                    <ul class="host-answers-list">${answers1}</ul>
+                </div>
+                <div class="host-col">
+                    <div class="host-team-label">Команда 2</div>
+                    <div class="host-question">${item.t2.start.replace(/\n/g, ' / ')}</div>
+                    <ul class="host-answers-list">${answers2}</ul>
+                </div>
+            </div>
         </div>`;
     });
     
