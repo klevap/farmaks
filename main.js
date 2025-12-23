@@ -1,38 +1,15 @@
 // Глобальные переменные
 let database = [];
 let modalInstance = null;
+let isEditMode = false; // По умолчанию режим просмотра
 
-// Данные по умолчанию
+// Данные по умолчанию (если не удалось загрузить JSON)
 const defaultData = [
     {
         id: 1,
-        title: "Про Фармавит",
+        title: "Пример темы",
         variations: [
-            { start: "Попугай наш загрустил,\nКрылья на пол опустил.\nФармавит подсыпал в корм —", answers: ["Он теперь орет как шторм!", "Стал он бодрым сверх всех норм!"] },
-            { start: "Фармавит для кошечек,\nДля псов и попугаев,\nЧтоб блестела шерстка их", answers: ["И не было печалей!", "Требует тройных излишков!"] }
-        ]
-    },
-    {
-        id: 2,
-        title: "Про Биогель",
-        variations: [
-            { start: "Чтобы выросли надои\nИ здоровым было стадо,\nБиогель даем коровам —", answers: ["Им вкусняшку эту надо!", "Это лучшая награда!"] },
-            { start: "Мы в 'Фармаксе' трудимся,\nПродукты создаем,\nБиогель для коровушек", answers: ["С любовью раздаем!", "Фермерам мы продаем!"] }
-        ]
-    },
-    {
-        id: 3,
-        title: "Про Технолога",
-        variations: [
-            { start: "Наш технолог — просто маг,\nЗнает каждый верный шаг.\nСмешал кремы и раствор —", answers: ["Произвел в цеху фурор!", "Вызвал общий разговор!"] },
-            { start: "Валидация и СОПы,\nИ маршрутный лист в руках.\nВ документах он как рыба —", answers: ["Не витает в облаках!", "Держит нас в стальных тисках!"] }
-        ]
-    },
-    {
-        id: 4,
-        title: "Про Снабжение",
-        variations: [
-            { start: "Наш отдел снабженья — ас,\nВсё достанет он для нас.\nХоть субстанцию, хоть тубу —", answers: ["Чтоб не вылететь в трубу!", "И жене в подарок шубу!"] }
+            { start: "Это пример частушки,\nЧтобы список не был пуст.", answers: ["Ответ раз", "Ответ два"] }
         ]
     }
 ];
@@ -41,17 +18,57 @@ const defaultData = [
 document.addEventListener('DOMContentLoaded', () => {
     modalInstance = new bootstrap.Modal(document.getElementById('addVariationModal'));
     
-    // Рендерим логотипы на странице
     if (window.renderLogos) window.renderLogos();
-
-    // Устанавливаем фавиконку (логотип во вкладке)
     if (window.setDynamicFavicon) window.setDynamicFavicon();
     
-    // Обновляем счетчик
-    updateCount();
+    // Попытка автозагрузки данных
+    initAutoLoad();
 });
 
-// --- Функции интерфейса ---
+// --- Логика загрузки и режимов ---
+
+function initAutoLoad() {
+    // Проверяем протокол. Если http/https (GitHub Pages), грузим JSON.
+    // Если file://, оставляем пустым или грузим дефолт (здесь оставляем пустым, чтобы пользователь загрузил сам, если хочет)
+    if (window.location.protocol.startsWith('http')) {
+        fetch('./farmax_contest_v2.json')
+            .then(response => {
+                if (!response.ok) throw new Error("HTTP error " + response.status);
+                return response.json();
+            })
+            .then(data => {
+                database = data;
+                renderList();
+            })
+            .catch(err => {
+                console.error('Ошибка автозагрузки JSON:', err);
+                document.getElementById('listContainer').innerHTML = '<div class="text-center text-danger py-4 border bg-light">Не удалось загрузить базу вопросов автоматически.</div>';
+            });
+    } else {
+        // Локальный запуск
+        document.getElementById('listContainer').innerHTML = '<div class="text-center text-muted py-4 border" style="background: var(--glass-card);"><small class="fw-bold">РЕЖИМ ЛОКАЛЬНОГО ФАЙЛА. ЗАГРУЗИТЕ БАЗУ ВРУЧНУЮ.</small></div>';
+        updateCount();
+    }
+}
+
+function toggleMode() {
+    const switchEl = document.getElementById('modeSwitch');
+    isEditMode = switchEl.checked;
+    
+    // Показываем/скрываем элементы управления, доступные только в Edit Mode
+    const editElements = document.querySelectorAll('.edit-only');
+    editElements.forEach(el => {
+        if (isEditMode) {
+            el.classList.remove('hidden');
+        } else {
+            el.classList.add('hidden');
+        }
+    });
+
+    renderList();
+}
+
+// --- Функции интерфейса (Редактирование) ---
 
 function addAnswerField(containerId, className = 'answer-input') {
     const container = document.getElementById(containerId);
@@ -164,29 +181,43 @@ function renderList() {
         const card = document.createElement('div');
         card.className = 'task-card';
         
+        // Генерация HTML для вариаций
         let variationsHtml = '';
+        
         topic.variations.forEach((v, idx) => {
             const answersBadges = v.answers.map(a => `<span class="answer-badge">${a}</span>`).join('');
+            
+            // Кнопка удаления вариации (только в режиме редактирования)
+            const deleteBtn = isEditMode 
+                ? `<div class="text-end mb-2"><button class="btn btn-sm text-danger p-0" onclick="deleteVariation(${topic.id}, ${idx})"><i class="bi bi-x-lg"></i></button></div>` 
+                : '';
+
             variationsHtml += `
                 <div class="variation-item">
-                    <div class="d-flex justify-content-between">
-                        <div style="white-space: pre-line; font-size: 0.95rem;">${v.start}</div>
-                        <button class="btn btn-sm text-danger" onclick="deleteVariation(${topic.id}, ${idx})"><i class="bi bi-x-lg"></i></button>
-                    </div>
-                    <div class="mt-2 text-muted small">Ответы: ${answersBadges}</div>
+                    ${deleteBtn}
+                    <div style="white-space: pre-line; font-size: 0.95rem; margin-bottom: 8px;">${v.start}</div>
+                    <div class="text-muted small">Ответы: ${answersBadges}</div>
                 </div>
             `;
         });
 
+        // Контейнер для вариаций: Grid (Просмотр) или List (Редактирование)
+        const variationsContainerClass = isEditMode ? 'variations-list' : 'variations-grid';
+
+        // Кнопки управления темой (только в режиме редактирования)
+        const topicControls = isEditMode 
+            ? `<div>
+                <button class="btn btn-sm btn-success me-2" onclick="openAddVariationModal(${topic.id})"><i class="bi bi-plus-lg"></i> Вариация</button>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteTopic(${topic.id})"><i class="bi bi-trash"></i></button>
+               </div>`
+            : '';
+
         card.innerHTML = `
             <div class="task-header">
-                <span class="task-title">${topic.title} <span class="badge bg-light text-dark border">${topic.variations.length} вар.</span></span>
-                <div>
-                    <button class="btn btn-sm btn-success me-2" onclick="openAddVariationModal(${topic.id})"><i class="bi bi-plus-lg"></i> Вариация</button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="deleteTopic(${topic.id})"><i class="bi bi-trash"></i></button>
-                </div>
+                <span class="task-title">${topic.title} <span class="badge bg-light text-dark border">${topic.variations.length}</span></span>
+                ${topicControls}
             </div>
-            <div>${variationsHtml}</div>
+            <div class="${variationsContainerClass}">${variationsHtml}</div>
         `;
         container.appendChild(card);
     });
@@ -203,16 +234,6 @@ function clearList() {
         database = [];
         renderList();
     }
-}
-
-function loadDefaultData() {
-    if(database.length > 0 && !confirm('Добавить примеры к текущему списку?')) return;
-    const newItems = JSON.parse(JSON.stringify(defaultData)).map(item => {
-        item.id = Date.now() + Math.random();
-        return item;
-    });
-    database = [...database, ...newItems];
-    renderList();
 }
 
 function downloadJSON() {
@@ -246,16 +267,6 @@ function uploadJSON(input) {
     reader.readAsText(file);
 }
 
-function changeBackground(input) {
-    if (input.files && input.files[0]) {
-        const reader = new FileReader();
-        reader.onload = function (e) {
-            document.body.style.backgroundImage = `url('${e.target.result}')`;
-        }
-        reader.readAsDataURL(input.files[0]);
-    }
-}
-
 // --- ПЕЧАТЬ ---
 
 function printTasks() {
@@ -267,7 +278,6 @@ function printTasks() {
     const printArea = document.getElementById('printArea');
     printArea.innerHTML = '';
 
-    // Получаем SVG логотипа для печати
     const logoSvg = window.getFarmaxLogoSVG ? window.getFarmaxLogoSVG(300) : '';
 
     // 1. Перемешиваем ТЕМЫ
@@ -291,7 +301,6 @@ function printTasks() {
 
     let finalHtml = '';
 
-    // Шаблон шапки страницы
     const pageHeader = (teamName) => `
         <div class="team-header">
             <div class="mb-3">${logoSvg}</div>
